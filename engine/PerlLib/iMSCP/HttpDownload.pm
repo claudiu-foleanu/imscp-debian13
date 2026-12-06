@@ -61,13 +61,14 @@ sub httpGet
     my $res = _ua()->get( $url );
     return $res->decoded_content if $res->is_success;
 
-    if ( _isNetworkError( $res->status_line ) ) {
-        debug( sprintf( "HTTP GET %s failed (%s); retrying over IPv4", $url, $res->status_line ));
-        my $content = _ipv4Fallback( $url, undef );
-        return $content if defined $content;
-    }
-
-    undef;
+    # Fall back to an IPv4-forced downloader on ANY failure, not only on a
+    # recognised connectivity message. The common broken-IPv6 case is an IPv6
+    # socket that connects but then blackholes (TLS/read hang, SSL error):
+    # LWP/IO::Socket::IP does not retry IPv4 once the TCP connect succeeded, and
+    # the resulting error text varies by host. curl -4 either recovers or fails
+    # the same way, so an unconditional retry is safe.
+    debug( sprintf( "LWP GET %s failed (%s); retrying over IPv4", $url, $res->status_line ));
+    _ipv4Fallback( $url, undef );
 }
 
 =item httpGetToFile( $url, $file )
@@ -81,12 +82,11 @@ sub httpGetToFile
     my ( $url, $file ) = @_;
 
     my $res = _ua()->get( $url, ':content_file' => $file );
-    return TRUE if $res->is_success;
+    return TRUE if $res->is_success && -s $file;
 
-    if ( _isNetworkError( $res->status_line ) ) {
-        debug( sprintf( "HTTP GET %s failed (%s); retrying over IPv4", $url, $res->status_line ));
-        return TRUE if _ipv4Fallback( $url, $file );
-    }
+    # Fall back to an IPv4-forced downloader on ANY failure (see httpGet()).
+    debug( sprintf( "LWP GET %s failed (%s); retrying over IPv4", $url, $res->status_line ));
+    return TRUE if _ipv4Fallback( $url, $file );
 
     FALSE;
 }
@@ -110,28 +110,6 @@ sub _ua
         timeout   => 30,
         env_proxy => TRUE
     );
-}
-
-=item _isNetworkError( $statusLine )
-
- Whether the given LWP status line denotes a connectivity failure worth an
- IPv4 retry.
-
-=cut
-
-sub _isNetworkError
-{
-    my ( $statusLine ) = @_;
-
-    defined $statusLine && $statusLine =~ /
-        unreachable
-        | timed?\s*out
-        | timeout
-        | can't\s+connect
-        | no\s+route\s+to\s+host
-        | connection\s+refused
-        | temporary\s+failure\s+in\s+name\s+resolution
-    /xi;
 }
 
 =item _ipv4Fallback( $url, $file )
@@ -162,6 +140,9 @@ sub _ipv4Fallback
         }
 
         next if execute( \@cmd, \my $stdout, \my $stderr ) != 0;
+        # A zero-exit with an empty result is treated as a failure so the next
+        # tool (or the caller) can react rather than accept a truncated file.
+        next if defined $file && !-s $file;
         return defined $file ? TRUE : $stdout;
     }
 
