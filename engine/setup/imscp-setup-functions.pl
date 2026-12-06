@@ -417,17 +417,19 @@ sub setupDbTasks
         # registered and set to 'toinstall'; the DB tasks processor below then
         # applies their backend part. This step is best-effort and never aborts
         # the installation.
-        my $rs = execute(
-            [
-                '/usr/bin/php', '-d', 'date.timezone=UTC',
-                "$::imscpConfig{'ROOT_DIR'}/engine/setup/imscp-setup-plugins.php"
-            ],
-            \my $pluginStdout,
-            \my $pluginStderr
-        );
-        debug( $pluginStdout ) if length $pluginStdout;
-        warning( $pluginStderr ) if length $pluginStderr;
-        warning( 'Bundled plugin deployment returned a non-zero status.' ) if $rs;
+        my $pluginSetup = "$::imscpConfig{'ROOT_DIR'}/engine/setup/imscp-setup-plugins.php";
+        if ( -f $pluginSetup ) {
+            my $rs = execute(
+                [ '/usr/bin/php', '-d', 'date.timezone=UTC', $pluginSetup ],
+                \my $pluginStdout,
+                \my $pluginStderr
+            );
+            debug( $pluginStdout ) if length $pluginStdout;
+            warning( $pluginStderr ) if length $pluginStderr;
+            warning( 'Bundled plugin deployment returned a non-zero status.' ) if $rs;
+        } else {
+            debug( sprintf( 'Skipping bundled plugin deployment: %s not found', $pluginSetup ));
+        }
 
         startDetail();
         iMSCP::DbTasksProcessor
