@@ -30,7 +30,13 @@ server {
     error_page 401 /errors/401.html;
     error_page 403 /errors/403.html;
     error_page 404 /errors/404.html;
-    error_page 497 https://{BASE_SERVER_VHOST}:{BASE_SERVER_VHOST_HTTPS_PORT}$request_uri;
+    # Upgrade a plain-HTTP request that hit this HTTPS port (error 497) to HTTPS
+    # on the SAME host the client used ($host), NOT the canonical panel vhost.
+    # Using {BASE_SERVER_VHOST} here would bounce anyone reaching the panel by
+    # IP to the panel hostname, locking them out whenever that name does not
+    # resolve (e.g. no DNS record yet). $host keeps them on the IP/name they
+    # came in on, which always resolves.
+    error_page 497 https://$host:{BASE_SERVER_VHOST_HTTPS_PORT}$request_uri;
     error_page 500 /errors/500.html;
     error_page 502 /errors/502.html;
     error_page 503 /errors/503.html;
