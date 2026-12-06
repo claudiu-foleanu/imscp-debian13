@@ -47,7 +47,7 @@ use iMSCP::Execute 'execute';
 use iMSCP::File;
 use iMSCP::Rights 'setRights';
 use iMSCP::TemplateParser qw/ getBloc replaceBloc process /;
-use LWP::UserAgent;
+use iMSCP::HttpDownload ();
 use POSIX ();
 use Scalar::Defer 'lazy';
 use Servers::sqld;
@@ -1033,13 +1033,11 @@ sub _fetchVerified
     }
 
     debug( sprintf( 'Downloading %s', $url ));
-    my $response = LWP::UserAgent->new(
-        agent     => "iMSCP/$::imscpConfig{'Version'}",
-        timeout   => 60,
-        env_proxy => TRUE
-    )->get( $url, ':content_file' => $file );
-    $response->is_success or die( sprintf(
-        "Couldn't download %s: %s", $url, $response->status_line
+    # Resilient fetch: try LWP, then retry over IPv4 (curl/wget) when the host
+    # resolves to an unreachable IPv6 address (see iMSCP::HttpDownload). The
+    # integrity of the result is still guaranteed by the SHA-256 check below.
+    iMSCP::HttpDownload::httpGetToFile( $url, $file ) or die( sprintf(
+        "Couldn't download %s (tried LWP then IPv4)", $url
     ));
 
     my $got = _sha256( $file );
