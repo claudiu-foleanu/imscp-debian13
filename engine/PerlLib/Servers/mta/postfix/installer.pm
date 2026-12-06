@@ -541,6 +541,18 @@ sub _buildMainCfFile
 
     $self->{'events'}->register( 'afterMtaBuildConf', sub {
         my %params = (
+            # Post-quantum key exchange: offer and prefer the X25519MLKEM768
+            # hybrid (ML-KEM-768 + X25519) on TLS 1.3, with classical groups as
+            # fallback. Global parameter: applies to both smtpd (25/465/587) and
+            # the smtp client. Postfix overrides OpenSSL's default group list
+            # from this value, so the hybrid MUST be listed here for it to be
+            # offered. Requires OpenSSL >= 3.5 (Debian 13); on older OpenSSL the
+            # unknown name is skipped with a warning and the classical groups
+            # still apply.
+            tls_eecdh_auto_curves            => {
+                action => 'replace',
+                values => [ 'X25519MLKEM768', 'X25519', 'X448', 'prime256v1', 'secp384r1', 'secp521r1' ]
+            },
             # smtpd TLS parameters (opportunistic)
             smtpd_tls_security_level         => {
                 action => 'replace',

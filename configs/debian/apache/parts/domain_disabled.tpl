@@ -11,6 +11,9 @@
 
     # SECTION ssl BEGIN.
     SSLEngine On
+    # Post-quantum key exchange (see domain.tpl): prefer X25519MLKEM768 hybrid
+    # on TLS 1.3, classical groups as fallback. Requires OpenSSL >= 3.5.
+    SSLOpenSSLConfCmd       Groups x25519mlkem768:X25519:secp256r1:secp384r1:secp521r1
     SSLCertificateFile      "{CERTIFICATE}"
     SSLCertificateChainFile "{CERTIFICATE}"
 

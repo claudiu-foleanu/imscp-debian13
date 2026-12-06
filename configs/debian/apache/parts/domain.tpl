@@ -15,6 +15,12 @@
 
     # SECTION ssl BEGIN.
     SSLEngine On
+    # Post-quantum key exchange: offer and prefer the X25519MLKEM768 hybrid
+    # (ML-KEM-768 + X25519) on TLS 1.3, classical groups as fallback. Applies
+    # to every certificate served here, Let's Encrypt lineages included (i-MSCP
+    # builds the SSL vhost natively from the ssl_certs store). Requires
+    # OpenSSL >= 3.5 (Debian 13); ignored gracefully on older OpenSSL.
+    SSLOpenSSLConfCmd       Groups x25519mlkem768:X25519:secp256r1:secp384r1:secp521r1
     SSLCertificateFile      "{CERTIFICATE}"
 
     Header always set Strict-Transport-Security "max-age={HSTS_MAX_AGE}{HSTS_INCLUDE_SUBDOMAINS}"
