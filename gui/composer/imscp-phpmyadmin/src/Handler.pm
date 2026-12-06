@@ -74,6 +74,14 @@ use parent 'Common::Object';
 =cut
 
 # Pinned upstream release. phpMyAdmin 5.2.x requires PHP >= 7.2.5.
+# 5.2.3 (2025-10-08) is the latest release as of 2026-12-06; no fixed version
+# has yet shipped for the October 2026 advisory cluster affecting <= 5.2.3
+# (CVE-2026-119426 CSRF, CVE-2026-119427/119562 SQLi, CVE-2026-119428 SSRF,
+# CVE-2026-119561 WebAuthn 2FA bypass, CVE-2026-119563 stored XSS). The SSRF
+# vector (setup/validate.php) is not reachable here: the served vhost config
+# below denies /phpmyadmin/setup/. The remainder require an authenticated
+# session on the pmadb-backed Designer/settings features. Bump to 5.2.4 (or
+# later) here as soon as upstream publishes the fix.
 # Checksum is the one published at <url>.sha256; release tarball signature
 # verified with the phpMyAdmin release key
 # (3D06A59ECE730EB71B511C17CE752F178259BD92).

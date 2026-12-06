@@ -73,15 +73,19 @@ use parent 'Common::Object';
 
 =cut
 
-# Pinned upstream release. Roundcube 1.6.x is the last series that supports
-# PHP 7.3 (the i-MSCP control panel PHP version).
+# Pinned upstream release. 1.6.22 is the final Roundcube 1.6 LTS release; it
+# carries all 1.6-branch security fixes through November 2026, notably
+# CVE-2026-48842 (virtuser_query pre-auth SQL injection, exploited in the
+# wild, fixed in 1.6.16) and CVE-2026-126813 (IMAP command injection affecting
+# 1.6.20 and earlier, fixed in 1.6.21). Future security fixes land only on the
+# 1.7.x branch (requires PHP >= 8.1), a candidate next upgrade target.
 # Checksum taken from the GitHub release asset digest; release tarball
 # signature verified with the Roundcube signing key
 # (F3E4C04BB3DB5D4215C45F7F5AB2BAA141C4F7D5).
 my %UPSTREAM = (
-    version => '1.6.20',
-    url     => 'https://github.com/roundcube/roundcubemail/releases/download/1.6.20/roundcubemail-1.6.20-complete.tar.gz',
-    sha256  => '46919c70c85609b57038903c4ecc4e1d7fa4e14c535fe5b14192d778dcd4a1ee'
+    version => '1.6.22',
+    url     => 'https://github.com/roundcube/roundcubemail/releases/download/1.6.22/roundcubemail-1.6.22-complete.tar.gz',
+    sha256  => '09bb4c7f0cf24039e28c73f349d5eb99a1297a423c886230fd8d4e32b091b1c2'
 );
 
 # System configuration files. Embedded on purpose: the package directory is
