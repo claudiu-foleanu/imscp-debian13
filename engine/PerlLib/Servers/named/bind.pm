@@ -30,6 +30,7 @@ use File::Basename 'fileparse';
 use File::Spec;
 use File::Temp;
 use iMSCP::Boolean;
+use iMSCP::Database;
 use iMSCP::Debug qw/ getMessageByType debug error /;
 use iMSCP::Config;
 use iMSCP::EventManager;
@@ -503,6 +504,38 @@ sub addCustomDNS
     );
     return $rs if $rs;
 
+    $rs = $self->_mergeCustomDNS( $data->{'DNS_ZONE'}, $fileC, $data->{'DNS_RR'} );
+    return $rs if $rs;
+
+    $rs = $self->{'events'}->trigger(
+        'afterNamedAddCustomDNS', $fileC, $data
+    );
+    $rs ||= $file->save();
+    $rs ||= $self->_compileZone( $data->{'DNS_ZONE'}, $fileTMP->filename());
+    $self->{'reload'} = TRUE unless $rs;
+    $rs;
+}
+
+=item _mergeCustomDNS( $zone, \$fileC, \@rrs )
+
+ Merge the given custom DNS RRs into the given zone file content
+
+ Default DNS RRs which are overridden by a custom DNS RR are removed, and
+ the custom DNS RRs are appended in the 'custom DNS records' section.
+
+ Param string $zone DNS zone name
+ Param scalarref \$fileC Zone file content (updated in place)
+ Param arrayref \@rrs Custom DNS RRs (hashes with name, ttl, class, type, rdata)
+ Return int 0 on success, other on failure
+
+=cut
+
+sub _mergeCustomDNS
+{
+    my ( $self, $zone, $fileC, $rrs ) = @_;
+
+    my $data = { DNS_ZONE => $zone, DNS_RR => $rrs };
+
     my $fh;
     unless ( open( $fh, '<', $fileC ) ) {
         error( sprintf( "Couldn't open in-memory file handle: %s", $! ));
@@ -580,13 +613,52 @@ $defaultRRs
 ; custom DNS records ENDING
 EOF
     undef $defaultRRs;
-    $rs = $self->{'events'}->trigger(
-        'afterNamedAddCustomDNS', $fileC, $data
-    );
-    $rs ||= $file->save();
-    $rs ||= $self->_compileZone( $data->{'DNS_ZONE'}, $fileTMP->filename());
-    $self->{'reload'} = TRUE unless $rs;
-    $rs;
+    0;
+}
+
+=item _getCustomDNS( $zone )
+
+ Get the active custom DNS RRs of the given zone, loaded and normalized exactly
+ as the Modules::CustomDNS module does
+
+ Param string $zone DNS zone name (domain or domain alias name)
+ Return arrayref|undef Custom DNS RRs on success, undef on failure
+
+=cut
+
+sub _getCustomDNS
+{
+    my ( undef, $zone ) = @_;
+
+    my ( $id, $type );
+    local $@;
+    eval {
+        my $dbh = iMSCP::Database->factory()->getRawDb();
+        local $dbh->{'RaiseError'} = TRUE;
+        ( $id ) = $dbh->selectrow_array(
+            'SELECT domain_id FROM domain WHERE domain_name = ?', undef, $zone
+        );
+        if ( defined $id ) {
+            $type = 'domain';
+        } else {
+            ( $id ) = $dbh->selectrow_array(
+                'SELECT alias_id FROM domain_aliasses WHERE alias_name = ?', undef, $zone
+            );
+            $type = 'alias' if defined $id;
+        }
+    };
+    if ( $@ ) {
+        error( $@ );
+        return undef;
+    }
+
+    return [] unless defined $id;
+
+    require Modules::CustomDNS;
+    my $module = Modules::CustomDNS->new();
+    return undef if $module->_loadData( $id, $type );
+    $module->_normalizeRRs();
+    $module->{'dns_rr'};
 }
 
 =item restart( )
@@ -1048,6 +1120,34 @@ sub _updateSerial
 sub _compileZone
 {
     my ( $self, $zone, $filename ) = @_;
+
+    # The intermediate (working) zone file only holds the default DNS RRs. When
+    # it is compiled directly (domain, subdomain... changes), the active custom
+    # DNS RRs of the zone are merged in first, as addCustomDNS() would do it.
+    # Otherwise, the served zone would lack them until the next custom DNS
+    # task for that zone, and some tasks (eg. subdomain changes) never
+    # schedule one.
+    my $fileTMP;
+    if ( File::Spec->canonpath( $filename ) eq
+        File::Spec->canonpath( "$self->{'wrkDir'}/$zone.db" )
+    ) {
+        my $rrs = $self->_getCustomDNS( $zone );
+        return 1 unless defined $rrs;
+
+        if ( @{ $rrs } ) {
+            my $fileC = iMSCP::File->new( filename => $filename )->getAsRef();
+            return 1 unless defined $fileC;
+
+            my $content = ${ $fileC };
+            my $rs = $self->_mergeCustomDNS( $zone, \$content, $rrs );
+            return $rs if $rs;
+
+            $fileTMP = File::Temp->new();
+            print $fileTMP $content;
+            $fileTMP->close();
+            $filename = $fileTMP->filename();
+        }
+    }
 
     local $UMASK = 027;
     my $rs = execute(
