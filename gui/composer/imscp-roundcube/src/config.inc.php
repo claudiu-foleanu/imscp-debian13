@@ -60,10 +60,24 @@ $config['imap_cache'] = 'apc';
 $config['messages_cache'] = false;
 
 // SMTP (Roundcube >= 1.6: 'smtp_host' replaces 'smtp_server' and 'smtp_port')
-$config['smtp_host'] = 'localhost:587';
+// STARTTLS on the submission port (tls:// prefix). Postfix is configured with
+// smtpd_tls_auth_only=yes, so SASL AUTH is only accepted once the session is
+// encrypted; a plaintext connection here could not authenticate and mail would
+// not be sent.
+$config['smtp_host'] = 'tls://localhost:587';
 $config['smtp_user'] = '%u';
 $config['smtp_pass'] = '%p';
 $config['smtp_auth_type'] = 'PLAIN';
+// The submission service presents i-MSCP's self-signed services certificate,
+// whose name does not match 'localhost'. This connection never leaves the
+// loopback interface, so peer verification is disabled for it; STARTTLS still
+// encrypts the credentials in transit.
+$config['smtp_conn_options'] = array(
+    'ssl' => array(
+        'verify_peer'      => false,
+        'verify_peer_name' => false,
+    ),
+);
 
 // System
 $config['enable_installer'] = false;
