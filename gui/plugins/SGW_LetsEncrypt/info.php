@@ -21,10 +21,10 @@
 return array(
     'author' => 'Cambell Prince',
     'email' => 'cambell.prince@gmail.com',
-    'version' => '1.6.0',
-    'build' => '2026110300',
+    'version' => '1.6.1',
+    'build' => '2026120700',
     'require_api' => '1.0.5',
-    'date' => '2026-11-03',
+    'date' => '2026-12-07',
     'name' => 'SGW_LetsEncrypt',
     'desc' => 'Plugin that provides LetsEncrypt SSL certificates (certbot, webroot authenticator).',
     'url' => 'https://github.com/saygoweb/imscp-plugin-letsencrypt'

@@ -31,8 +31,13 @@ return array(
     // browsers, much higher rate limits). Recommended for testing.
     'staging'                 => false,
 
-    // Private key type: 'rsa' (2048 bits) or 'ecdsa' (P-256)
-    'key_type'                => 'rsa',
+    // Private key type: 'rsa' (2048 bits) or 'ecdsa' (default).
+    'key_type'                => 'ecdsa',
+
+    // Elliptic curve used when key_type is 'ecdsa'. One of certbot's
+    // 'secp256r1' (P-256), 'secp384r1' (P-384, default) or 'secp521r1' (P-521).
+    // Ignored for RSA keys.
+    'elliptic_curve'          => 'secp384r1',
 
     // Whether to add the www.<name> name to the certificates:
     //  'auto'   : only when www.<name> resolves (default)

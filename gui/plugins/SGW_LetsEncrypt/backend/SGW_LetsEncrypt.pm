@@ -172,7 +172,7 @@ sub change
     return $rs if $rs;
 
     my $changed = FALSE;
-    for my $param ( qw/ staging key_type test_mode www hsts_max_age hsts_include_subdomains / ) {
+    for my $param ( qw/ staging key_type elliptic_curve test_mode www hsts_max_age hsts_include_subdomains / ) {
         my $new = $self->{'config'}->{$param} // '';
         my $old = $self->{'config_prev'}->{$param} // '';
         next if "$new" eq "$old";
@@ -906,7 +906,11 @@ sub _buildCertonlyCmd
     my $config = $self->{'config'};
     my $webroot = $self->_webroot();
     my $staging = $config->{'staging'} ? TRUE : FALSE;
-    my $keyType = ( $config->{'key_type'} // 'rsa' ) eq 'ecdsa' ? 'ecdsa' : 'rsa';
+    my $keyType = ( $config->{'key_type'} // 'ecdsa' ) eq 'rsa' ? 'rsa' : 'ecdsa';
+    # Only one of certbot's supported curves; anything else falls back to P-384.
+    my $ellipticCurve = { secp256r1 => 1, secp384r1 => 1, secp521r1 => 1 }->{
+        $config->{'elliptic_curve'} // ''
+    } ? $config->{'elliptic_curve'} : 'secp384r1';
     my $email = $self->_getAccountEmail();
 
     my @cmd = (
@@ -921,6 +925,7 @@ sub _buildCertonlyCmd
         '--cert-name', $name,
         ( map { ( '--domain', $_ ) } @{ $domains } ),
         '--key-type', $keyType,
+        ( $keyType eq 'ecdsa' ? ( '--elliptic-curve', $ellipticCurve ) : () ),
         '--keep-until-expiring',
         ( ( $config->{'allow_subset_of_names'} // TRUE ) ? '--allow-subset-of-names' : () ),
         ( $staging ? ( '--test-cert', '--break-my-certs' ) : () ),
@@ -937,6 +942,12 @@ sub _buildCertonlyCmd
         if ( ( $renewalConf->{'authenticator'} // '' ) ne 'webroot'
             || !grep ( $_ eq $webroot, @webroots )
             || $isStaging != $staging
+            # Re-key when the lineage's key type or (for ECDSA) its curve no
+            # longer matches the configured one, so a changed default is applied
+            # instead of being deferred until natural expiry.
+            || lc( $renewalConf->{'key_type'} // 'rsa' ) ne $keyType
+            || ( $keyType eq 'ecdsa'
+                && lc( $renewalConf->{'elliptic_curve'} // '' ) ne $ellipticCurve )
         ) {
             push @cmd, '--force-renewal';
         }

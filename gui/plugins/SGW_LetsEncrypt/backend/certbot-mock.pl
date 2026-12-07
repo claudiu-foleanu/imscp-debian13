@@ -42,7 +42,7 @@ my $command;
 my @args = @ARGV;
 while ( @args ) {
     my $arg = shift @args;
-    if ( $arg =~ /^--(config-dir|cert-name|webroot-path|key-type|email|server|reason)$/ || $arg eq '-w' || $arg eq '-m' ) {
+    if ( $arg =~ /^--(config-dir|cert-name|webroot-path|key-type|elliptic-curve|email|server|reason)$/ || $arg eq '-w' || $arg eq '-m' ) {
         my $key = { '-w' => 'webroot-path', '-m' => 'email' }->{$arg} // $1;
         $opts{$key} = shift @args;
     } elsif ( $arg eq '--domain' || $arg eq '-d' ) {
@@ -110,7 +110,13 @@ sub lineageDomains
 
 sub issue
 {
-    my ( $name, $domains, $keyType, $webroot, $staging ) = @_;
+    my ( $name, $domains, $keyType, $webroot, $staging, $ellipticCurve ) = @_;
+
+    # Map certbot's curve names to the OpenSSL ec_paramgen_curve names.
+    $ellipticCurve = 'secp384r1' unless { secp256r1 => 1, secp384r1 => 1, secp521r1 => 1 }->{ $ellipticCurve // '' };
+    my $osslCurve = {
+        secp256r1 => 'prime256v1', secp384r1 => 'secp384r1', secp521r1 => 'secp521r1'
+    }->{ $ellipticCurve };
 
     umask 022;
     my $caDir = "$configDir/mock-ca";
@@ -131,7 +137,7 @@ sub issue
     my $key = "$configDir/archive/$name/privkey$n.pem";
     run( 'openssl', 'req', '-new', '-nodes', '-keyout', $key, '-out', "$tmp/req.csr", '-subj', "/CN=$name",
         ( ( $keyType // 'rsa' ) eq 'ecdsa'
-            ? ( '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1' ) : ( '-newkey', 'rsa:2048' ) ) );
+            ? ( '-newkey', 'ec', '-pkeyopt', "ec_paramgen_curve:$osslCurve" ) : ( '-newkey', 'rsa:2048' ) ) );
     chmod 0600, $key;
 
     writeFile( "$tmp/ext.cnf", join( "\n",
@@ -159,6 +165,7 @@ sub issue
 
     my $server = $staging
         ? 'https://acme-staging-v02.api.letsencrypt.org/directory' : 'https://acme-v02.api.letsencrypt.org/directory';
+    my $ellipticCurveLine = ( $keyType // 'rsa' ) eq 'ecdsa' ? "elliptic_curve = $ellipticCurve" : '';
     writeFile( "$configDir/renewal/$name.conf", <<"EOF" );
 # renew_before_expiry = 30 days
 # mock_domains = @{[ join ',', @{ $domains } ]}
@@ -176,6 +183,7 @@ authenticator = webroot
 webroot_path = $webroot,
 server = $server
 key_type = @{[ $keyType // 'rsa' ]}
+$ellipticCurveLine
 [[webroot_map]]
 @{[ join "\n", map { "$_ = $webroot" } @{ $domains } ]}
 EOF
@@ -202,7 +210,7 @@ if ( $command eq 'certonly' ) {
         exit 0;
     }
 
-    issue( $name, $opts{'domains'}, $opts{'key-type'}, $opts{'webroot-path'}, $opts{'test-cert'} || $opts{'staging'} );
+    issue( $name, $opts{'domains'}, $opts{'key-type'}, $opts{'webroot-path'}, $opts{'test-cert'} || $opts{'staging'}, $opts{'elliptic-curve'} );
     print "Successfully received certificate.\nCertificate is saved at: $configDir/live/$name/fullchain.pem\n";
     exit 0;
 }
@@ -241,7 +249,8 @@ if ( $command eq 'renew' ) {
         next unless @domains;
         my ( $webroot ) = $conf =~ /^webroot_path = ([^,\n]+)/m;
         my ( $keyType ) = $conf =~ /^key_type = (\S+)/m;
-        issue( $name, \@domains, $keyType, $webroot // '/nonexistent', $conf =~ /^server = \S*staging/m );
+        my ( $ellipticCurve ) = $conf =~ /^elliptic_curve = (\S+)/m;
+        issue( $name, \@domains, $keyType, $webroot // '/nonexistent', $conf =~ /^server = \S*staging/m, $ellipticCurve );
         print "Renewed $name\n";
 
         my $hookDir = '/etc/letsencrypt/renewal-hooks/deploy';

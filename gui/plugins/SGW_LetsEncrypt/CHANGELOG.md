@@ -1,5 +1,19 @@
 # iMSCP LetsEncrypt Plugin - Changelog
 
+## Version 1.6.1
+
+* Default to ECDSA keys on the P-384 (secp384r1) curve for newly issued and
+  changed certificates (previously RSA 2048). P-384 is the strongest ECDSA
+  curve Let's Encrypt signs; P-256 and P-521 remain selectable via the new
+  'elliptic_curve' configuration parameter (P-521 is not accepted by Let's
+  Encrypt). An unknown/unset curve falls back to secp384r1
+* Existing lineages whose key type or curve no longer matches the configured
+  one are re-keyed on their next panel-triggered run (force-renewal) instead of
+  waiting for natural expiry; changing 'key_type' or 'elliptic_curve' marks
+  active certificates for reprocessing
+* Test-mode certbot mock honours --elliptic-curve and records it in the
+  renewal configuration
+
 ## Version 1.6.0
 
 Port to i-MSCP 1.5.x on Debian 13 (Trixie).
