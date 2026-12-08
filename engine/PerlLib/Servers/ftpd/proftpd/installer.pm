@@ -489,8 +489,19 @@ sub _buildConfigFile
   TLSRequired              off
   TLSLog                   /var/log/proftpd/ftp_ssl.log
   TLSOptions               {TLSOPTIONS}
+  # The combined {CERTIFICATE}.pem holds the private key, the server
+  # certificate and, when a CA-issued certificate (e.g. Let's Encrypt) is
+  # installed, the issuer chain. The RSA and EC certificate directives both
+  # point at it so the right one is used whatever the key algorithm is; the
+  # non-matching type is skipped with a harmless warning in TLSLog. The chain
+  # file makes mod_tls send the issuer certificate(s) from the same file -- it
+  # skips the server certificate, so nothing is sent twice -- and it stays
+  # correct whenever the certificate is replaced.
   TLSRSACertificateFile    {CONF_DIR}/{CERTIFICATE}.pem
   TLSRSACertificateKeyFile {CONF_DIR}/{CERTIFICATE}.pem
+  TLSECCertificateFile     {CONF_DIR}/{CERTIFICATE}.pem
+  TLSECCertificateKeyFile  {CONF_DIR}/{CERTIFICATE}.pem
+  TLSCertificateChainFile  {CONF_DIR}/{CERTIFICATE}.pem
   TLSVerifyClient          off
 </IfModule>
 </Global>
